@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps %}
+{% block title %}Export locked · Proof Room{% endblock %}
+{% block content %}
+{{ steps(4) }}
+<div class="card locked-card">
+  <h1>Export is locked</h1>
+  <p>{{ reason }}</p>
+  <p class="muted">The agent cannot sign off its own findings. Every contradicted, partial or unproven claim needs your decision first.</p>
+  {% if pending %}
+  <ul>{% for p in pending %}<li><a href="/runs/{{ s.id }}/review#{{ p }}"><code>{{ p }}</code></a> {{ s.verdicts[p].verdict }}: {{ s.claim(p).quote }}</li>{% endfor %}</ul>
+  {% endif %}
+  <div class="actions"><a class="btn primary" href="/runs/{{ s.id }}/review">Back to decisions</a></div>
+</div>
+{% endblock %}

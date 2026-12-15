@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>Check every claim in your deck against your own data and code.</h1>
+  <p class="muted">Upload a deck, your metrics exports and your repo. Proof Room finds each traction and product claim,
+  investigates it with fixed tools, shows the evidence and makes you decide what to fix.</p>
+</section>
+
+<form class="card" action="/runs" method="post" enctype="multipart/form-data">
+  <h2>1. Upload</h2>
+
+  <div class="field">
+    <label for="deck">Pitch deck <span class="muted">(PDF, .txt or .md)</span></label>
+    <input id="deck" name="deck" type="file" accept=".pdf,.txt,.md">
+  </div>
+  <div class="field">
+    <label for="metrics">Metrics exports <span class="muted">(CSV, several allowed)</span></label>
+    <input id="metrics" name="metrics" type="file" accept=".csv" multiple>
+  </div>
+  <div class="field">
+    <label for="repo_zip">Code repository <span class="muted">(.zip, read only, never run)</span></label>
+    <input id="repo_zip" name="repo_zip" type="file" accept=".zip">
+  </div>
+  <div class="field">
+    <label for="provider">Model provider</label>
+    <select id="provider" name="provider">
+      {% for p in providers %}<option value="{{ p }}" {% if p == default_provider %}selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select>
+    <p class="hint">groq and gemini use free tiers; ollama runs locally; replay plays back a recorded run; mock needs no model.</p>
+  </div>
+
+  <div class="actions">
+    <button type="submit" class="btn primary">Extract claims</button>
+    <button type="submit" class="btn" name="use_demo" value="1">Use the demo startup instead</button>
+  </div>
+</form>
+{% endblock %}

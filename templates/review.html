@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, runinfo, badge, flags_box %}
+{% block title %}Checkpoint 2 · Proof Room{% endblock %}
+{% block content %}
+{{ steps(5 if s.stage == Stage.EXPORTABLE else 4) }}
+
+<h1>Checkpoint 2: decide every finding</h1>
+{{ runinfo(s, usage) }}
+<p class="lead">The agent investigated and drafted verdicts. It cannot resolve anything itself: for every
+<strong>contradicted</strong>, <strong>partial</strong> or <strong>unproven</strong> claim you accept the correction,
+reword the claim, or dispute it with new evidence. Export unlocks when every one has a decision.</p>
+
+{% if flash %}<div class="alert info">{{ flash }}</div>{% endif %}
+
+<div class="progress-bar card">
+  {% if pending %}
+    <div><strong>{{ pending|length }}</strong> decision(s) left: {% for p in pending %}<a href="#{{ p }}"><code>{{ p }}</code></a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+    <a class="btn locked" href="/runs/{{ s.id }}/export" title="Export is locked until every decision is recorded">Export (locked)</a>
+  {% else %}
+    <div>All decisions recorded.</div>
+    <a class="btn primary" href="/runs/{{ s.id }}/export">Export the report</a>
+  {% endif %}
+</div>
+
+{{ flags_box(s.flags) }}
+
+{% if s.sceptic and s.sceptic.status == "skipped" %}
+<p class="hint">Sceptic pass: not built yet ({{ s.sceptic.supported_claims|length }} SUPPORTED verdict(s) would be challenged).</p>
+{% endif %}
+
+{% for c in claims %}
+  {% set v = s.verdicts[c.id] %}
+  {% set inv = s.investigations.get(c.id) %}
+  {% set item = s.plan.get(c.id) %}
+  {% set d = s.decisions.get(c.id) %}
+  <section class="card claim {% if c.id in pending %}needs{% elif d %}decided{% endif %}" id="{{ c.id }}">
+    <header class="claim-head">
+      <div>
+        <code>{{ c.id }}</code> {{ badge(v.verdict) }}
+        {% if v.disagreement %}<span class="badge contradicted outline">model and calculation disagree</span>{% endif %}
+        {% if c.id in pending %}<span class="badge pending">needs your decision</span>{% elif d %}<span class="badge decided">decided: {{ ACTIONS[d.action] }}</span>{% endif %}
+      </div>
+      <blockquote>{{ c.quote }}</blockquote>
+      <p class="muted small">page {{ c.page }}, line {{ c.lines[0] }} · {{ c.claim_type }}{% if item and item.kind == "metric" %} · {{ item.tool }} on {{ item.file }}{% endif %}</p>
+    </header>
+
+    <p>{{ v.rationale }}</p>
+    {% if v.code_verdict and v.code_verdict != v.verdict %}<p><strong>Calculation verdict:</strong> {{ badge(v.code_verdict) }}</p>{% endif %}
+    {% if v.notes %}<ul class="notes">{% for n in v.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+
+    {% if inv and inv.comparisons %}
+    <table class="table compact">
+      <thead><tr><th>Definition</th><th>Measured</th><th>Claim</th><th>Result</th><th>Evidence</th></tr></thead>
+      <tbody>
+      {% for cmp in inv.comparisons %}
+        <tr class="{% if cmp.primary %}primary{% endif %}">
+          <td>{{ DEFINITION_LABELS.get(cmp.definition, cmp.definition) }}{% if cmp.primary %} <span class="muted">(your choice)</span>{% endif %}</td>
+          <td class="num">{{ fmt(cmp.measured, item.unit if cmp.tool == item.tool else 'count') }}</td>
+          <td class="muted">{{ COMPARISONS.get(cmp.comparison, '') }} {{ fmt(cmp.claimed, item.unit) if cmp.claimed is not none else '' }}</td>
+          <td><span class="result {{ cmp.status|replace(' ', '-') }}">{{ cmp.status }}</span></td>
+          <td><code>{{ cmp.evidence_id }}</code></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if inv and inv.coverage %}
+    <ul class="coverage">
+      {% for cov in inv.coverage %}
+        <li class="{{ 'found' if cov.found else 'missing' }}"><strong>{{ cov.item }}</strong>: {{ "found in code" if cov.found else "not found in code" }}
+          {% if cov.mentions %}<span class="muted">· mentioned in {{ cov.mentions|join(', ') }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if inv %}
+    <details class="evidence">
+      <summary>{{ inv.evidence_ids|length }} evidence record(s){% if inv.notes or inv.errors %}, {{ (inv.notes + inv.errors)|length }} note(s){% endif %}</summary>
+      {% for n in inv.errors %}<p class="error-text">{{ n }}</p>{% endfor %}
+      {% for n in inv.notes %}<p class="muted small">{{ n }}</p>{% endfor %}
+      <ul class="evidence-list">
+      {% for eid in inv.evidence_ids %}{% set e = evidence.get(eid) %}{% if e %}
+        <li class="{{ e.stance }} {% if eid in v.evidence_ids %}cited{% endif %}">
+          <code>{{ e.id }}</code> <span class="stance">{{ e.stance }}</span>
+          <span class="src">{{ e.source }}:{{ e.lines[0] }}{% if e.lines[1] != e.lines[0] %}–{{ e.lines[1] }}{% endif %}</span>
+          <span class="hash" title="SHA-256 of the source file">sha256 {{ e.source_sha256[:10] }}</span>
+          <div>{{ e.summary }}</div>
+          {% if e.quote %}<pre class="quote">{{ e.quote }}</pre>{% endif %}
+          {% if e.result.get("steps") and e.result.get("primary") %}<ol class="steps-list">{% for st in e.result.steps %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
+        </li>
+      {% endif %}{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+
+    {% set actions = s.allowed_actions(c.id) %}
+    <div class="decision {% if d %}collapsed{% endif %}">
+      {% if d %}
+        <p class="decided-text">You chose <strong>{{ ACTIONS[d.action] }}</strong>{% if d.new_wording %}: “{{ d.new_wording }}”{% endif %}{% if d.note %} <span class="muted">({{ d.note }})</span>{% endif %}</p>
+      {% endif %}
+      <details {% if c.id in pending %}open{% endif %}>
+        <summary>{{ "Change your decision" if d else ("Decide" if c.id in pending else "Optional: keep or reword") }}</summary>
+
+        {% if "accept_correction" in actions %}
+        <form method="post" action="/runs/{{ s.id }}/decide/{{ c.id }}" class="decide-form">
+          <input type="hidden" name="action" value="accept_correction">
+          <p><strong>Accept the correction.</strong>
+            {% if v.suggested_wording %}New wording: “{{ v.suggested_wording }}”{% else %}No safe wording was found: the claim will be removed from the deck.{% endif %}</p>
+          {% if v.unverified_numbers %}<p class="error-text small">Warning: this wording uses numbers not found in the evidence ({{ v.unverified_numbers|join(', ') }}). Reword it instead.</p>{% endif %}
+          <input type="text" name="note" placeholder="Note (optional)">
+          <button class="btn primary" type="submit">Accept correction</button>
+        </form>
+        {% endif %}
+
+        {% if "keep" in actions %}
+        <form method="post" action="/runs/{{ s.id }}/decide/{{ c.id }}" class="decide-form">
+          <input type="hidden" name="action" value="keep">
+          <p><strong>Keep the claim as written.</strong></p>
+          <input type="text" name="note" placeholder="Note (optional)">
+          <button class="btn" type="submit">Keep</button>
+        </form>
+        {% endif %}
+
+        <form method="post" action="/runs/{{ s.id }}/decide/{{ c.id }}" class="decide-form">
+          <input type="hidden" name="action" value="reword">
+          <p><strong>Reword the claim</strong> in your own words.</p>
+          <textarea name="new_wording" rows="2" required>{{ v.suggested_wording or c.quote }}</textarea>
+          <input type="text" name="note" placeholder="Note (optional)">
+          <button class="btn" type="submit">Save wording</button>
+        </form>
+
+        {% if "dispute" in actions %}
+        <form method="post" action="/runs/{{ s.id }}/decide/{{ c.id }}" enctype="multipart/form-data" class="decide-form dispute">
+          <input type="hidden" name="action" value="dispute">
+          <p><strong>Dispute with new evidence.</strong> The claim is investigated again; then you decide again.</p>
+          <textarea name="note" rows="2" placeholder="Why the finding is wrong (required)" required></textarea>
+          {% if item.kind == "metric" %}
+            <div class="grid-fields">
+              <label>Upload a corrected CSV <input type="file" name="new_file" accept=".csv"></label>
+              {% for pname, choices in METRIC_TOOLS[item.tool].choices.items() %}
+              <label>{{ pname|capitalize }}
+                <select name="param_{{ pname }}">
+                  {% for ch in choices %}<option value="{{ ch }}" {% if item.params.get(pname) == ch %}selected{% endif %}>{{ DEFINITION_LABELS.get(ch, ch) }}</option>{% endfor %}
+                </select>
+              </label>
+              {% endfor %}
+              <label>The claim says
+                <span class="inline">
+                  <select name="comparison">{% for k, lbl in COMPARISONS.items() %}<option value="{{ k }}" {% if k == item.comparison %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
+                  <input type="number" step="any" name="claimed" value="{{ '%g'|format(item.claimed_value) if item.claimed_value is not none else '' }}">
+                </span>
+              </label>
+            </div>
+          {% else %}
+            <label>Where to look in the code <span class="muted">(regex, one per line)</span>
+              <textarea name="extra_patterns" rows="2" placeholder="e.g. xero_client|XeroAPI"></textarea>
+            </label>
+          {% endif %}
+          <button class="btn" type="submit">Investigate again</button>
+        </form>
+        {% endif %}
+      </details>
+    </div>
+  </section>
+{% endfor %}
+
+{% if dropped %}
+<details class="card">
+  <summary>{{ dropped|length }} claim(s) dropped at checkpoint 1</summary>
+  <ul>{% for c in dropped %}<li><code>{{ c.id }}</code> {{ c.quote }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, runinfo, badge %}
+{% block title %}Checkpoint 1 · Proof Room{% endblock %}
+{% block content %}
+{{ steps(2) }}
+
+<h1>Checkpoint 1: approve the investigation plan</h1>
+{{ runinfo(s, usage) }}
+<p class="lead">For each claim the agent says what would <strong>prove</strong> it and what would <strong>disprove</strong> it.
+You decide what each claim means: pick the definition, correct the claimed number, change what to search for, or drop the claim.
+Nothing is investigated until you approve.</p>
+
+{% if flash %}<div class="alert error">{{ flash }}</div>{% endif %}
+
+<form method="post" action="/runs/{{ s.id }}/approve">
+{% for cid, item in s.plan.items() %}
+  {% set c = claims_by_id[cid] %}
+  <section class="card plan-item" id="{{ cid }}">
+    <header class="plan-head">
+      <label class="include">
+        <input type="checkbox" name="include_{{ cid }}" {% if item.include %}checked{% endif %}>
+        <span><code>{{ cid }}</code> <span class="tag {{ c.category }}">{{ c.claim_type }}</span></span>
+      </label>
+      <blockquote>{{ c.quote }}</blockquote>
+    </header>
+
+    <div class="two-col">
+      <div><h3 class="prove">Would prove it</h3><p>{{ item.prove or "—" }}</p></div>
+      <div><h3 class="disprove">Would disprove it</h3><p>{{ item.disprove or "—" }}</p></div>
+    </div>
+
+    {% if item.kind == "metric" %}
+      {% set spec = METRIC_TOOLS[item.tool] %}
+      <div class="grid-fields">
+        <label>Calculation
+          <select name="tool_{{ cid }}">
+            {% for t in METRIC_TOOLS %}<option value="{{ t }}" {% if t == item.tool %}selected{% endif %}>{{ t }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Data file
+          <select name="file_{{ cid }}">
+            {% for n in s.tables %}<option value="{{ n }}" {% if n == item.file %}selected{% endif %}>{{ n }}</option>{% endfor %}
+            {% if not s.tables %}<option value="">no CSV uploaded</option>{% endif %}
+          </select>
+        </label>
+        {% for pname, choices in spec.choices.items() %}
+        <label>{{ pname|capitalize }}
+          <select name="param_{{ cid }}_{{ pname }}">
+            {% for ch in choices %}<option value="{{ ch }}" {% if item.params.get(pname) == ch %}selected{% endif %}>{{ DEFINITION_LABELS.get(ch, ch) }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endfor %}
+        {% if item.tool == "active_users" %}
+        <label>Active window (days)
+          <input type="number" name="param_{{ cid }}_window_days" min="1" max="365" value="{{ item.params.get('window_days', 30) }}">
+        </label>
+        {% endif %}
+        <label>The claim says
+          <span class="inline">
+            <select name="comparison_{{ cid }}">
+              {% for k, v in COMPARISONS.items() %}<option value="{{ k }}" {% if k == item.comparison %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <input type="number" step="any" name="claimed_{{ cid }}" value="{{ '%g'|format(item.claimed_value) if item.claimed_value is not none else '' }}">
+            <span class="muted">{{ item.unit }}</span>
+          </span>
+        </label>
+      </div>
+      {% if spec.choices.get("definition") %}
+      <p class="hint">Whatever you choose, the other definitions are also computed and shown, so a claim that only holds under a narrow one is visible.</p>
+      {% endif %}
+    {% else %}
+      <div class="grid-fields wide">
+        <label>Search for evidence it exists <span class="muted">(regex, one per line)</span>
+          <textarea name="prove_{{ cid }}" rows="3">{{ item.prove_patterns|join('\n') }}</textarea>
+        </label>
+        <label>Search for evidence against it <span class="muted">(regex, one per line)</span>
+          <textarea name="disprove_{{ cid }}" rows="3">{{ item.disprove_patterns|join('\n') }}</textarea>
+        </label>
+        <label>Named things that must each exist in code <span class="muted">(comma separated)</span>
+          <input type="text" name="items_{{ cid }}" value="{{ item.items|join(', ') }}">
+        </label>
+        <label>Dependencies to look for <span class="muted">(comma separated)</span>
+          <input type="text" name="deps_{{ cid }}" value="{{ item.dependencies|join(', ') }}">
+        </label>
+      </div>
+    {% endif %}
+
+    {% if item.notes %}
+      <ul class="notes">{% for n in item.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+{% endfor %}
+
+{% set untestable = x.claims|rejectattr('testable')|list %}
+{% if untestable %}
+<details class="card">
+  <summary>{{ untestable|length }} claim(s) will be labelled UNTESTABLE</summary>
+  <ul>{% for c in untestable %}<li><code>{{ c.id }}</code> {{ c.quote }} <span class="muted">— {{ c.untestable_reason }}</span></li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+<div class="actions sticky">
+  <a class="btn" href="/runs/{{ s.id }}/claims">Back to claims</a>
+  <button class="btn primary" type="submit">Approve plan and investigate</button>
+</div>
+</form>
+{% endblock %}

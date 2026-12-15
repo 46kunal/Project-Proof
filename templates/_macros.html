@@ -1,0 +1,25 @@
+{% macro steps(current) %}
+{% set names = ["Upload", "Extract", "Plan · checkpoint 1", "Investigate", "Decide · checkpoint 2", "Export"] %}
+<nav class="steps" aria-label="Progress">
+  {% for n in names %}
+    <span class="step {% if loop.index0 < current %}done{% elif loop.index0 == current %}current{% endif %}">{{ n }}</span>
+  {% endfor %}
+</nav>
+{% endmacro %}
+
+{% macro badge(verdict) %}<span class="badge {{ verdict|lower }}">{{ verdict }}</span>{% endmacro %}
+
+{% macro runinfo(s, usage) %}
+<p class="muted small">Run <code>{{ s.id }}</code> · provider {{ s.provider }} · {{ usage.calls }} model call(s){% if usage.prompt_tokens %} · {{ "{:,}".format(usage.prompt_tokens + usage.completion_tokens) }} tokens{% endif %}</p>
+{% endmacro %}
+
+{% macro flags_box(flags) %}
+{% if flags %}
+<div class="alert warn">
+  <strong>{{ flags|length }} piece(s) of text addressed to an AI were found and ignored.</strong>
+  <ul class="flags">
+    {% for f in flags %}<li><code>{{ f.source }}:{{ f.line }}</code> {{ f.reason }}: “{{ f.text }}”</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endmacro %}

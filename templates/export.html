@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, runinfo, badge %}
+{% block title %}Report · Proof Room{% endblock %}
+{% block content %}
+{{ steps(5) }}
+
+<div class="export-head">
+  <div>
+    <h1>Audit report: {{ r.deck.source }}</h1>
+    {{ runinfo(s, usage) }}
+  </div>
+  <div class="actions">
+    <a class="btn" href="/runs/{{ s.id }}/review">Back to decisions</a>
+    <a class="btn" href="/runs/{{ s.id }}/export.json">Download JSON</a>
+    <a class="btn primary" href="/runs/{{ s.id }}/export.md">Download Markdown</a>
+  </div>
+</div>
+
+<div class="stats">
+  {% for k in ["SUPPORTED", "PARTIAL", "CONTRADICTED", "UNPROVEN", "UNTESTABLE"] %}
+    <div class="stat"><span class="num">{{ r.stats.verdicts.get(k, 0) }}</span><span class="label">{{ badge(k) }}</span></div>
+  {% endfor %}
+</div>
+<p class="muted small">Plan edits at checkpoint 1: {{ r.stats.plan_edits_at_checkpoint_1 }} ·
+  disputes: {{ r.stats.disputes }} ({{ r.stats.disputes_that_changed_the_verdict }} changed the verdict) ·
+  evidence records: {{ r.stats.evidence_records }} · invented quotes discarded: {{ r.stats.invented_quotes_discarded }} ·
+  text addressed to an AI flagged: {{ r.stats.injection_flags }}</p>
+
+<h2>Corrected deck wording</h2>
+<table class="table">
+  <thead><tr><th>Claim</th><th>Original</th><th>Verdict</th><th>Final wording</th></tr></thead>
+  <tbody>
+  {% for c in r.claims %}
+    <tr>
+      <td><code>{{ c.id }}</code></td>
+      <td>{{ c.quote }}</td>
+      <td>{{ badge(c.verdict) }}</td>
+      <td>{% if c.changed %}<strong>{{ c.final_wording }}</strong><div class="muted small">{{ ACTIONS[c.decision] }}</div>{% else %}<span class="muted">unchanged</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>10 likely investor questions</h2>
+<ol class="questions">
+  {% for q in r.questions %}
+    <li><strong>{{ q.question }}</strong>{% if q.claim_id %} <a href="/runs/{{ s.id }}/review#{{ q.claim_id }}"><code>{{ q.claim_id }}</code></a>{% endif %}
+      <div class="muted small">{{ q.why }}</div></li>
+  {% endfor %}
+</ol>
+
+<h2>Decision log: what the agent said, what you decided</h2>
+<table class="table compact">
+  <thead><tr><th>Stage</th><th>Claim</th><th>Agent said</th><th>You did</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for e in r.decision_log %}
+    <tr>
+      <td class="muted">{{ e.stage|replace('_', ' ') }}</td>
+      <td><code>{{ e.claim_id }}</code></td>
+      <td>{% if e.agent_verdict %}{{ badge(e.agent_verdict) }}{% else %}<span class="muted">plan</span>{% endif %}</td>
+      <td>
+        {% if e.action == "edited_plan" %}edited plan: {{ e.fields|join(', ') }}
+        {% elif e.action == "dispute" %}disputed with {{ e.new_evidence }} → now {{ badge(e.verdict_after) }}
+        {% else %}{{ ACTIONS.get(e.action, e.action) }}{% if e.new_wording %}: “{{ e.new_wording }}”{% endif %}{% endif %}
+      </td>
+      <td class="muted">{{ e.note }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">No decisions were needed.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<p class="hint">UNPROVEN means no evidence was found in the uploaded files; it does not mean false. Proof Room cannot tell whether the source data itself is genuine,
+and reading code can miss behaviour that only shows up when it runs.</p>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, runinfo, flags_box %}
+{% block title %}Claims · Proof Room{% endblock %}
+{% block content %}
+{{ steps(1) }}
+
+<h1>Claims found in {{ s.deck.source }}</h1>
+{{ runinfo(s, usage) }}
+
+{% if flash %}<div class="alert error">{{ flash }}</div>{% endif %}
+
+{% if x %}
+  {{ flags_box(s.flags) }}
+
+  <div class="stats">
+    <div class="stat"><span class="num">{{ x.claims|length }}</span><span class="label">claims</span></div>
+    <div class="stat"><span class="num">{{ x.claims|selectattr('testable')|list|length }}</span><span class="label">testable</span></div>
+    <div class="stat"><span class="num">{{ x.invented_quotes }}</span><span class="label">invented quotes discarded</span></div>
+  </div>
+
+  <table class="table">
+    <thead><tr><th>ID</th><th>Type</th><th>Quote from the deck</th><th>Where</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for c in x.claims %}
+      <tr>
+        <td><code>{{ c.id }}</code></td>
+        <td><span class="tag {{ c.category }}">{{ c.claim_type }}</span></td>
+        <td><blockquote>{{ c.quote }}</blockquote></td>
+        <td class="muted nowrap">page {{ c.page }}, line {{ c.lines[0] }}</td>
+        <td>
+          {% if c.testable %}<span class="badge pending">to investigate</span>
+          {% else %}<span class="badge untestable" title="{{ c.untestable_reason }}">UNTESTABLE</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if x.rejected %}
+  <details class="card">
+    <summary>{{ x.rejected|length }} claim(s) rejected by code checks</summary>
+    <ul>{% for r in x.rejected %}<li>{{ r.reason }}: “{{ r.claim.quote }}”</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+
+  <form class="actions" method="post" action="/runs/{{ s.id }}/plan">
+    <a class="btn" href="/">Start over</a>
+    <button class="btn primary" type="submit">Plan the investigation</button>
+  </form>
+{% else %}
+  <div class="actions"><a class="btn" href="/">Start over</a></div>
+{% endif %}
+{% endblock %}
